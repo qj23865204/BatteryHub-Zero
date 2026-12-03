@@ -630,6 +630,7 @@ pub fn poll_hardware(ids: &[(u16, u16)]) -> Vec<DeviceStatus> {
     drivers::maono::poll(&mut ctx);
     drivers::pressplay::poll(&mut ctx);
     drivers::jbl_hidv1::poll(&mut ctx);
+    drivers::misiom::poll(&mut ctx);
     drivers::vgn_hub::poll(&mut ctx);
     drivers::blackshark_v2hs::poll(&mut ctx);
     drivers::atk_zero::poll(&mut ctx);
@@ -878,6 +879,7 @@ fn poll_with(colls: Vec<HidColl>) -> Vec<DeviceStatus> {
     drivers::maono::poll(&mut ctx);
     drivers::pressplay::poll(&mut ctx);
     drivers::jbl_hidv1::poll(&mut ctx);
+    drivers::misiom::poll(&mut ctx);
     drivers::vgn_hub::poll(&mut ctx);
     drivers::blackshark_v2hs::poll(&mut ctx);
     drivers::atk_zero::poll(&mut ctx);

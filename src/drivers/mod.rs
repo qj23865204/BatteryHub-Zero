@@ -99,6 +99,7 @@ pub mod logitech_prox2;
 pub mod machenike;
 pub mod maono;
 pub mod marshall;
+pub mod misiom;
 pub mod mchose;
 pub mod mchose_a5;
 pub mod mchose_g3;
