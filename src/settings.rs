@@ -257,8 +257,11 @@ fn set_dword(settings_key: &str, name: &str, device_key: &str, v: u32) -> bool {
     inst::create(HKCU, &sub(settings_key, name)).is_some_and(|k| k.set_dword(device_key, v))
 }
 
-pub fn hover_mode(settings_key: &str, device_key: &str) -> HoverMode {
-    match dword(settings_key, "Hover", device_key) {
+/// The card and hover settings are global: one choice for every device (see `append_cards_menu`).
+const ALL_DEVICES: &str = "all";
+
+pub fn hover_mode(settings_key: &str) -> HoverMode {
+    match dword(settings_key, "Hover", ALL_DEVICES) {
         Some(1) => HoverMode::Tip,
         Some(2) => HoverMode::Off,
         Some(3) => HoverMode::Click,
@@ -266,12 +269,12 @@ pub fn hover_mode(settings_key: &str, device_key: &str) -> HoverMode {
     }
 }
 
-pub fn set_hover_mode(settings_key: &str, device_key: &str, m: HoverMode) -> bool {
+pub fn set_hover_mode(settings_key: &str, m: HoverMode) -> bool {
     // Someone on the old Hover=3 value keeps the click card when they pick a hover mode.
-    if m != HoverMode::Click && hover_mode(settings_key, device_key) == HoverMode::Click {
-        set_dword(settings_key, "CardOnClick", device_key, 1);
+    if m != HoverMode::Click && hover_mode(settings_key) == HoverMode::Click {
+        set_dword(settings_key, "CardOnClick", ALL_DEVICES, 1);
     }
-    set_dword(settings_key, "Hover", device_key, match m {
+    set_dword(settings_key, "Hover", ALL_DEVICES, match m {
         HoverMode::Card => 0,
         HoverMode::Tip => 1,
         HoverMode::Off => 2,
@@ -286,16 +289,16 @@ fn click_card_enabled(hover: HoverMode, flag: bool) -> bool {
     flag || hover == HoverMode::Click
 }
 
-pub fn card_on_click(settings_key: &str, device_key: &str) -> bool {
-    click_card_enabled(hover_mode(settings_key, device_key), dword(settings_key, "CardOnClick", device_key) == Some(1))
+pub fn card_on_click(settings_key: &str) -> bool {
+    click_card_enabled(hover_mode(settings_key), dword(settings_key, "CardOnClick", ALL_DEVICES) == Some(1))
 }
 
-pub fn set_card_on_click(settings_key: &str, device_key: &str, on: bool) -> bool {
+pub fn set_card_on_click(settings_key: &str, on: bool) -> bool {
     // Clear the legacy value first: set_hover_mode migrates it into this very setting.
-    if !on && hover_mode(settings_key, device_key) == HoverMode::Click {
-        set_hover_mode(settings_key, device_key, HoverMode::Card);
+    if !on && hover_mode(settings_key) == HoverMode::Click {
+        set_hover_mode(settings_key, HoverMode::Card);
     }
-    set_dword(settings_key, "CardOnClick", device_key, on as u32)
+    set_dword(settings_key, "CardOnClick", ALL_DEVICES, on as u32)
 }
 
 /// What closes a card opened with "Card on click". The second choice is the default: it behaves
@@ -324,30 +327,30 @@ fn dismiss_value(mode: CardDismiss) -> u32 {
     }
 }
 
-pub fn card_dismiss(settings_key: &str, device_key: &str) -> CardDismiss {
-    dismiss_mode(dword(settings_key, "CardDismiss", device_key))
+pub fn card_dismiss(settings_key: &str) -> CardDismiss {
+    dismiss_mode(dword(settings_key, "CardDismiss", ALL_DEVICES))
 }
 
-pub fn set_card_dismiss(settings_key: &str, device_key: &str, mode: CardDismiss) -> bool {
-    set_dword(settings_key, "CardDismiss", device_key, dismiss_value(mode))
+pub fn set_card_dismiss(settings_key: &str, mode: CardDismiss) -> bool {
+    set_dword(settings_key, "CardDismiss", ALL_DEVICES, dismiss_value(mode))
 }
 
 /// The card shows the battery chart (default on).
-pub fn card_chart(settings_key: &str, device_key: &str) -> bool {
-    dword(settings_key, "CardChart", device_key) != Some(0)
+pub fn card_chart(settings_key: &str) -> bool {
+    dword(settings_key, "CardChart", ALL_DEVICES) != Some(0)
 }
 
-pub fn set_card_chart(settings_key: &str, device_key: &str, on: bool) -> bool {
-    set_dword(settings_key, "CardChart", device_key, on as u32)
+pub fn set_card_chart(settings_key: &str, on: bool) -> bool {
+    set_dword(settings_key, "CardChart", ALL_DEVICES, on as u32)
 }
 
 /// The card shows the time left (default on).
-pub fn card_time(settings_key: &str, device_key: &str) -> bool {
-    dword(settings_key, "CardTime", device_key) != Some(0)
+pub fn card_time(settings_key: &str) -> bool {
+    dword(settings_key, "CardTime", ALL_DEVICES) != Some(0)
 }
 
-pub fn set_card_time(settings_key: &str, device_key: &str, on: bool) -> bool {
-    set_dword(settings_key, "CardTime", device_key, on as u32)
+pub fn set_card_time(settings_key: &str, on: bool) -> bool {
+    set_dword(settings_key, "CardTime", ALL_DEVICES, on as u32)
 }
 
 /// "Battery only": nothing is measured or worked out for the device (no history, statistics,
@@ -974,13 +977,6 @@ pub enum DeviceAction {
     IconColor(IconColor),
     CustomColor,
     ToggleShown,
-    Hover(HoverMode),
-    /// Open and pin the card on a left click, regardless of the hover setting (#439).
-    ToggleCardOnClick,
-    /// Pick what closes a card opened by a click.
-    CardDismiss(CardDismiss),
-    ToggleCardChart,
-    ToggleCardTime,
     ToggleBatteryOnly,
     ToggleRiseCharging,
     ToggleGlow,
@@ -1163,49 +1159,8 @@ pub fn append_device_menus(
                     icons.set(sub, id(ITEM_UNMERGE) as u32, false, glyph::RESET);
                 }
             }
-            // What hovering the device shows, and what its card holds.
-            if let Ok(hover) = CreatePopupMenu() {
-                let mode = hover_mode(settings_key, &d.key);
-                let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
-                for (item, label, m) in [
-                    (ITEM_HOVER_CARD, n_("Card with details"), HoverMode::Card),
-                    (ITEM_HOVER_TIP, n_("Only the name and level (tooltip)"), HoverMode::Tip),
-                    (ITEM_HOVER_OFF, n_("Nothing"), HoverMode::Off),
-                ] {
-                    let _ = AppendMenuW(hover, MF_STRING | check(mode == m), id(item), &hs(&tr(label)));
-                }
-                if !sys {
-                    let _ = AppendMenuW(hover, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
-                }
-                let card = if (matches!(mode, HoverMode::Card | HoverMode::Click) || card_on_click(settings_key, &d.key)) && !only { MF_ENABLED } else { MF_GRAYED };
-                let chart = card_chart(settings_key, &d.key) && !only;
-                let time = card_time(settings_key, &d.key) && !only;
-                if !sys {
-                    let _ = AppendMenuW(hover, MF_STRING | card | check(chart), id(ITEM_CARD_CHART), &hs(&tr("Battery chart on the card")));
-                    let _ = AppendMenuW(hover, MF_STRING | card | check(time), id(ITEM_CARD_TIME), &hs(&tr("Time left on the card")));
-                    icons.set(hover, id(ITEM_CARD_CHART) as u32, false, glyph::STATISTICS);
-                    icons.set(hover, id(ITEM_CARD_TIME) as u32, false, glyph::CLOCK);
-                }
-                MenuIcons::check_or_icon(hover);
-                let n = windows::Win32::UI::WindowsAndMessaging::GetMenuItemCount(Some(sub));
-                let _ = AppendMenuW(sub, MF_STRING | MF_POPUP, hover.0 as usize, &hs(&tr("On hover")));
-                icons.set(sub, n as u32, true, glyph::INFO);
-            }
-            // Separate from "On hover": the card can stay on the mouse *and* open on a click.
-            let card_check = if card_on_click(settings_key, &d.key) { MF_CHECKED } else { MF_UNCHECKED };
-            let _ = AppendMenuW(sub, MF_STRING | card_check, id(ITEM_CARD_ON_CLICK), &hs(&tr("Card on click")));
-            icons.set(sub, id(ITEM_CARD_ON_CLICK) as u32, false, glyph::TOUCH);
-            // Two ways for that clicked card to go away. "On another click" is the default.
-            if let Ok(close) = CreatePopupMenu() {
-                let checked = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
-                let mode = card_dismiss(settings_key, &d.key);
-                let _ = AppendMenuW(close, MF_STRING | checked(mode == CardDismiss::Away), id(ITEM_CARD_DISMISS_AWAY), &hs(&tr("When the mouse leaves the card")));
-                let _ = AppendMenuW(close, MF_STRING | checked(mode == CardDismiss::OutsideClick), id(ITEM_CARD_DISMISS_CLICK), &hs(&tr("When I click elsewhere (like Control Center)")));
-                let n = windows::Win32::UI::WindowsAndMessaging::GetMenuItemCount(Some(sub));
-                let enabled = if card_on_click(settings_key, &d.key) { MF_ENABLED } else { MF_GRAYED };
-                let _ = AppendMenuW(sub, MF_STRING | MF_POPUP | enabled, close.0 as usize, &hs(&tr("Close the card")));
-                icons.set(sub, n as u32, true, glyph::SETTINGS);
-            }
+            // Hover and card settings are global now: they live in append_cards_menu()'s
+            // "Cards for all devices" menu, not in this per-device submenu.
             // No icon here on purpose: ModernMenu draws a check mark for checked items and the
             // item's glyph for unchecked ones. A CHECK glyph would show a tick in both states.
             if !sys {
@@ -1267,6 +1222,76 @@ pub fn decode_merge_id(id: usize) -> Option<(usize, usize)> {
     (rel > 0 && dev < 64 && target < 64).then_some((dev, target))
 }
 
+/// Menu ids of the "Cards for all devices" submenu (below the per-device STRIDE space, so no id
+/// collides with a device's; the branch in the taskbar's dispatcher runs before the merge one).
+pub const CARDS_MENU_BASE: usize = MENU_BASE + 64 * STRIDE;
+
+/// One choice in the "Cards for all devices" menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardsAction {
+    Hover(HoverMode),
+    ToggleOnClick,
+    Dismiss(CardDismiss),
+    ToggleChart,
+    ToggleTime,
+}
+
+/// Decodes a menu id from `append_cards_menu`. `None` when the id is not one of its items.
+pub fn decode_cards_menu_id(id: usize) -> Option<CardsAction> {
+    let rel = id.checked_sub(CARDS_MENU_BASE)?;
+    let action = match rel {
+        ITEM_HOVER_CARD => CardsAction::Hover(HoverMode::Card),
+        ITEM_HOVER_TIP => CardsAction::Hover(HoverMode::Tip),
+        ITEM_HOVER_OFF => CardsAction::Hover(HoverMode::Off),
+        ITEM_CARD_ON_CLICK => CardsAction::ToggleOnClick,
+        ITEM_CARD_DISMISS_AWAY => CardsAction::Dismiss(CardDismiss::Away),
+        ITEM_CARD_DISMISS_CLICK => CardsAction::Dismiss(CardDismiss::OutsideClick),
+        ITEM_CARD_CHART => CardsAction::ToggleChart,
+        ITEM_CARD_TIME => CardsAction::ToggleTime,
+        _ => return None,
+    };
+    Some(action)
+}
+
+/// The "Cards for all devices" menu: the hover and card choices that apply to every device at
+/// once, next to the per-device submenus in the right-click menu.
+pub fn append_cards_menu(menu: HMENU, settings_key: &str, icons: &mut MenuIcons) {
+    unsafe {
+        let Ok(sub) = CreatePopupMenu() else { return };
+        MenuIcons::check_or_icon(sub);
+        let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
+        let mode = hover_mode(settings_key);
+        for (item, label, m) in [
+            (ITEM_HOVER_CARD, n_("Card with details"), HoverMode::Card),
+            (ITEM_HOVER_TIP, n_("Only the name and level (tooltip)"), HoverMode::Tip),
+            (ITEM_HOVER_OFF, n_("Nothing"), HoverMode::Off),
+        ] {
+            let _ = AppendMenuW(sub, MF_STRING | check(mode == m), CARDS_MENU_BASE + item, &hs(&tr(label)));
+        }
+        let _ = AppendMenuW(sub, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
+        let on_click = card_on_click(settings_key);
+        let _ = AppendMenuW(sub, MF_STRING | check(on_click), CARDS_MENU_BASE + ITEM_CARD_ON_CLICK, &hs(&tr("Card on click")));
+        icons.set(sub, CARDS_MENU_BASE + ITEM_CARD_ON_CLICK, false, glyph::TOUCH);
+        let _ = AppendMenuW(sub, MF_STRING | check(card_chart(settings_key)), CARDS_MENU_BASE + ITEM_CARD_CHART, &hs(&tr("Battery chart on the card")));
+        icons.set(sub, CARDS_MENU_BASE + ITEM_CARD_CHART, false, glyph::STATISTICS);
+        let _ = AppendMenuW(sub, MF_STRING | check(card_time(settings_key)), CARDS_MENU_BASE + ITEM_CARD_TIME, &hs(&tr("Time left on the card")));
+        icons.set(sub, CARDS_MENU_BASE + ITEM_CARD_TIME, false, glyph::CLOCK);
+        // Two ways for a clicked card to go away. "On another click" is the default.
+        if let Ok(close) = CreatePopupMenu() {
+            let checked = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
+            let dismiss = card_dismiss(settings_key);
+            let _ = AppendMenuW(close, MF_STRING | checked(dismiss == CardDismiss::Away), CARDS_MENU_BASE + ITEM_CARD_DISMISS_AWAY, &hs(&tr("When the mouse leaves the card")));
+            let _ = AppendMenuW(close, MF_STRING | checked(dismiss == CardDismiss::OutsideClick), CARDS_MENU_BASE + ITEM_CARD_DISMISS_CLICK, &hs(&tr("When I click elsewhere (like Control Center)")));
+            let n = windows::Win32::UI::WindowsAndMessaging::GetMenuItemCount(Some(sub));
+            let _ = AppendMenuW(sub, MF_STRING | MF_POPUP | if on_click { MF_ENABLED } else { MF_GRAYED }, close.0 as usize, &hs(&tr("Close the card")));
+            icons.set(sub, n as u32, true, glyph::SETTINGS);
+        }
+        let n = windows::Win32::UI::WindowsAndMessaging::GetMenuItemCount(Some(menu));
+        let _ = AppendMenuW(menu, MF_STRING | MF_POPUP, sub.0 as usize, &hs(&tr("Cards for all devices")));
+        icons.set(menu, n as u32, true, glyph::INFO);
+    }
+}
+
 /// Decodes a menu id from `append_device_menus` into (device index, action).
 pub fn decode_menu_id(id: usize) -> Option<(usize, DeviceAction)> {
     let rel = id.checked_sub(MENU_BASE)?;
@@ -1288,14 +1313,6 @@ pub fn decode_menu_id(id: usize) -> Option<(usize, DeviceAction)> {
         }
         ITEM_SHOW => DeviceAction::ToggleShown,
         ITEM_KEEP => DeviceAction::ToggleKeep,
-        ITEM_HOVER_CARD => DeviceAction::Hover(HoverMode::Card),
-        ITEM_HOVER_TIP => DeviceAction::Hover(HoverMode::Tip),
-        ITEM_HOVER_OFF => DeviceAction::Hover(HoverMode::Off),
-        ITEM_CARD_ON_CLICK => DeviceAction::ToggleCardOnClick,
-        ITEM_CARD_DISMISS_AWAY => DeviceAction::CardDismiss(CardDismiss::Away),
-        ITEM_CARD_DISMISS_CLICK => DeviceAction::CardDismiss(CardDismiss::OutsideClick),
-        ITEM_CARD_CHART => DeviceAction::ToggleCardChart,
-        ITEM_CARD_TIME => DeviceAction::ToggleCardTime,
         ITEM_BATTERY_ONLY => DeviceAction::ToggleBatteryOnly,
         ITEM_RISE_CHARGING => DeviceAction::ToggleRiseCharging,
         ITEM_GLOW => DeviceAction::ToggleGlow,
@@ -1446,10 +1463,14 @@ mod tests {
             assert_eq!(decode_menu_id(MENU_BASE + dev * STRIDE + ITEM_BATTERY_ALERTS), Some((dev, DeviceAction::BatteryAlerts)));
         }
         assert_eq!(decode_menu_id(3), None);
-        assert_eq!(decode_menu_id(MENU_BASE + 2 * STRIDE + ITEM_HOVER_TIP), Some((2, DeviceAction::Hover(HoverMode::Tip))));
-        assert_eq!(decode_menu_id(MENU_BASE + 2 * STRIDE + ITEM_CARD_ON_CLICK), Some((2, DeviceAction::ToggleCardOnClick)));
-        assert_eq!(decode_menu_id(MENU_BASE + ITEM_CARD_DISMISS_AWAY), Some((0, DeviceAction::CardDismiss(CardDismiss::Away))));
-        assert_eq!(decode_menu_id(MENU_BASE + 2 * STRIDE + ITEM_CARD_DISMISS_CLICK), Some((2, DeviceAction::CardDismiss(CardDismiss::OutsideClick))));
+        // The hover and card choices moved to the global cards menu (decode_cards_menu_id).
+        assert_eq!(decode_menu_id(MENU_BASE + 2 * STRIDE + ITEM_HOVER_TIP), None);
+        assert_eq!(decode_menu_id(MENU_BASE + 2 * STRIDE + ITEM_CARD_ON_CLICK), None);
+        assert_eq!(decode_cards_menu_id(CARDS_MENU_BASE + ITEM_HOVER_TIP), Some(CardsAction::Hover(HoverMode::Tip)));
+        assert_eq!(decode_cards_menu_id(CARDS_MENU_BASE + ITEM_CARD_ON_CLICK), Some(CardsAction::ToggleOnClick));
+        assert_eq!(decode_cards_menu_id(CARDS_MENU_BASE + ITEM_CARD_DISMISS_AWAY), Some(CardsAction::Dismiss(CardDismiss::Away)));
+        assert_eq!(decode_cards_menu_id(CARDS_MENU_BASE + 2 * STRIDE + ITEM_CARD_DISMISS_CLICK), None);
+        assert_eq!(decode_menu_id(CARDS_MENU_BASE + ITEM_CARD_ON_CLICK), None);
         assert_eq!(decode_menu_id(MENU_BASE + STRIDE + ITEM_BATTERY_ONLY), Some((1, DeviceAction::ToggleBatteryOnly)));
         assert_eq!(decode_menu_id(MENU_BASE + ITEM_RED_ICON), Some((0, DeviceAction::ToggleRedIcon)));
         assert_eq!(decode_menu_id(MENU_BASE + STRIDE + ITEM_BUDS + 3), Some((1, DeviceAction::Buds(BudsStyle::Lines))));

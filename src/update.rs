@@ -21,8 +21,8 @@ use windows::Win32::Networking::WinHttp::*;
 use windows::Win32::Security::Cryptography::*;
 use windows::core::{HSTRING, PCWSTR};
 
-/// GitHub repository the updates come from (owner/name).
-pub const REPO: &str = "ferloom/Wireless-Device-Battery-Monitor";
+/// GitHub repository the updates come from (owner/name): this fork, not the upstream project.
+pub const REPO: &str = "qj23865204/BatteryHub-Zero";
 /// Prefix of the setup file in a release ("BatteryHub-Taskbar-Setup-v1.1.exe").
 const SETUP_PREFIX: &str = "BatteryHub-Taskbar-Setup-";
 /// Largest download accepted (the setup is about 1 MB).
@@ -518,14 +518,14 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = r#"{
-      "html_url": "https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/tag/v1.5",
+      "html_url": "https://github.com/qj23865204/BatteryHub-Zero/releases/tag/v1.5",
       "tag_name": "v1.5",
       "prerelease": false,
       "assets": [
         { "name": "BatteryHub-Taskbar-Setup-v1.5.exe",
-          "browser_download_url": "https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v1.5/BatteryHub-Taskbar-Setup-v1.5.exe" },
+          "browser_download_url": "https://github.com/qj23865204/BatteryHub-Zero/releases/download/v1.5/BatteryHub-Taskbar-Setup-v1.5.exe" },
         { "name": "SHA256SUMS.txt",
-          "browser_download_url": "https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v1.5/SHA256SUMS.txt" }
+          "browser_download_url": "https://github.com/qj23865204/BatteryHub-Zero/releases/download/v1.5/SHA256SUMS.txt" }
       ]
     }"#;
 
@@ -549,15 +549,15 @@ mod tests {
         // A setup hosted anywhere else (another repository, another host, plain http) is not used.
         for bad in [
             "https://github.com/someone/else/releases/download/v9/BatteryHub-Taskbar-Setup-v9.exe",
-            "http://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v9/BatteryHub-Taskbar-Setup-v9.exe",
-            "https://evil.example/ferloom/Wireless-Device-Battery-Monitor/releases/download/v9/BatteryHub-Taskbar-Setup-v9.exe",
-            "https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/../x/BatteryHub-Taskbar-Setup-v9.exe",
+            "http://github.com/qj23865204/BatteryHub-Zero/releases/download/v9/BatteryHub-Taskbar-Setup-v9.exe",
+            "https://evil.example/qj23865204/BatteryHub-Zero/releases/download/v9/BatteryHub-Taskbar-Setup-v9.exe",
+            "https://github.com/qj23865204/BatteryHub-Zero/releases/download/../x/BatteryHub-Taskbar-Setup-v9.exe",
         ] {
             assert!(!is_release_asset(bad), "{bad}");
             let json = format!(r#"{{"tag_name": "v9", "assets": [{{"browser_download_url": "{bad}"}}]}}"#);
             assert!(parse_release(&json).is_none(), "{bad}");
         }
-        assert!(is_release_asset("https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v1.5/SHA256SUMS.txt"));
+        assert!(is_release_asset("https://github.com/qj23865204/BatteryHub-Zero/releases/download/v1.5/SHA256SUMS.txt"));
         assert!(parse_release(r#"{"tag_name": "v1.5; rm", "assets": []}"#).is_none());
     }
 

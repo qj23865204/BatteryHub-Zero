@@ -7,7 +7,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -44,3 +44,39 @@ jobs:
         with:
           name: BatteryHub-Taskbar-Setup
           path: installer/target/release/BatteryHub-Taskbar-Setup.exe
+
+      # Every push to main becomes a release the in-app "Check for updates..." can see and
+      # install (update.rs reads this repository's releases; the setup is checksum-verified).
+      - name: Stamp the release version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          "2.4.1`n" | Set-Content -NoNewline VERSION
+          Get-Content VERSION
+
+      - name: Build the release package
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: .\build-release.ps1
+
+      - name: Publish the release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $base = (Get-Content VERSION -Raw).Trim()
+          $label = 'v' + ($base -replace '\.0$', '')
+          $tag = $label
+          if (gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null) { $tag = "$label.${{ github.run_number }}" }
+          @'
+          BatteryHub 个人版更新。
+
+          - 新增觅声（Misiom）USB 音频接收器的电量驱动：白羊座 Pro 四模耳机的 2.4 GHz 接收器 39A5:3D21 及同厂其他接收器（读取方式来自官方 O HUB 客户端，已实机验证）。
+          - 新增「卡片与悬浮（所有设备）」菜单：悬浮显示、单击显示卡片、卡片图表 / 剩余时间、卡片关闭方式，一次设置对所有设备生效。
+          - 检查更新连接本仓库（BatteryHub-Zero）的 Releases；「帮助」菜单精简为「检查更新」与「最近更新」。
+          - README 改为个人 fork 说明，上游完整文档移至 docs/UPSTREAM_README.md。
+
+          基于上游 ferloom/Wireless-Device-Battery-Monitor 2.4.0（f1aa1d2）。
+          '@ | Set-Content -NoNewline release-notes.txt
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --title "BatteryHub $tag" --notes-file release-notes.txt "release/BatteryHub-Taskbar-Setup-$label.exe" release/SHA256SUMS.txt

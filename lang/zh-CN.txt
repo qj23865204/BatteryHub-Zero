@@ -262,6 +262,7 @@ RAM = RAM
 Loading... = 正在加载...
 Join the Discord server = 加入 Discord 服务器
 Card on click = 单击时显示卡片
+Cards for all devices = 卡片与悬浮（所有设备）
 When the mouse leaves the card = 当鼠标离开卡片时
 When I click elsewhere (like Control Center) = 当我点击别处时（像快速设置一样）
 Close the card = 关闭卡片

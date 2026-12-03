@@ -6390,11 +6390,10 @@ impl App {
         }
         let x = if vertical { y } else { x };
         let hit = self.view(on).and_then(|v| v.hits.iter().find(|h| x >= h.0 && x < h.1).map(|h| (h.2, h.0, h.1)));
-        let under = hit.and_then(|h| self.strip_device(on, h.0));
-        let mode = under.as_ref().map_or(settings::HoverMode::Card, |d| settings::hover_mode(SETTINGS_KEY, &d.key));
+        let mode = settings::hover_mode(SETTINGS_KEY);
         let mode = hover_card_mode(mode);
         // "Card on click": passing the mouse over the device must not open the card.
-        let card_click = under.as_ref().is_some_and(|d| settings::card_on_click(SETTINGS_KEY, &d.key));
+        let card_click = settings::card_on_click(SETTINGS_KEY);
         // Mouse on the strip: the card stays, whatever it was opened by. Cancel the away timer
         // even when away_step() had just cleared `card_away` while the mouse was on the card.
         self.card_away = None;
@@ -6464,7 +6463,7 @@ impl App {
             return;
         };
         let Some(key) = self.strip_device(strip, i).map(|d| d.key) else { return };
-        let on = settings::card_on_click(SETTINGS_KEY, &key);
+        let on = settings::card_on_click(SETTINGS_KEY);
         dbg_log(&format!("click: {key} card_on_click={on}"));
         if !on {
             // Clicking a device that does not use a click card is still an interaction elsewhere.
@@ -6481,7 +6480,7 @@ impl App {
         self.tooltip_off();
         self.show_card(i, strip, from, to);
         self.card_pinned = Some((key.clone(), strip));
-        self.card_dismiss = settings::card_dismiss(SETTINGS_KEY, &key);
+        self.card_dismiss = settings::card_dismiss(SETTINGS_KEY);
         if self.card_dismiss == settings::CardDismiss::OutsideClick {
             self.watch_outside_click();
         } else {
@@ -8348,7 +8347,7 @@ fn card_opts(key: &str) -> (bool, bool) {
     if settings::battery_only(SETTINGS_KEY, key) {
         return (false, false);
     }
-    (settings::card_chart(SETTINGS_KEY, key), settings::card_time(SETTINGS_KEY, key))
+    (settings::card_chart(SETTINGS_KEY), settings::card_time(SETTINGS_KEY))
 }
 
 fn tool_info(owner: HWND, text: &mut [u16]) -> TTTOOLINFOW {
@@ -8530,6 +8529,9 @@ unsafe fn show_menu(from: Option<HWND>) {
             if !devices.is_empty() {
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
             }
+            // The hover and card choices that apply to every device at once.
+            settings::append_cards_menu(menu, SETTINGS_KEY, &mut icons);
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
             let _ = AppendMenuW(menu, MF_STRING, ID_REFRESH_DEVICES, &windows::core::HSTRING::from(tr("Refresh devices")));
             icons.set(menu, ID_REFRESH_DEVICES as u32, false, ui::glyph::SYNC);
             let _ = AppendMenuW(menu, MF_STRING, ID_REFRESH_LEVELS, &windows::core::HSTRING::from(tr("Refresh battery levels")));
@@ -8892,25 +8894,13 @@ unsafe fn show_menu(from: Option<HWND>) {
                 let _ = AppendMenuW(menu, MF_STRING | MF_POPUP, settings_menu.0 as usize, &windows::core::HSTRING::from(tr("Settings")));
                 icons.set(menu, n as u32, true, ui::glyph::SETTINGS);
             }
-            // Help: updates, other versions, device requests, the project's pages and the latest
-            // releases (their pages; loaded in the background).
+            // Help: the update check and the recent releases (their pages; loaded in the background).
             if let Ok(sub) = CreatePopupMenu() {
                 ui::MenuIcons::check_or_icon(sub);
                 let busy = UPDATE_BUSY.load(std::sync::atomic::Ordering::Relaxed);
                 let label = if busy { tr("Checking for updates...") } else { tr("Check for updates...") };
                 let _ = AppendMenuW(sub, MF_STRING | if busy { MF_GRAYED } else { MF_ENABLED }, ID_CHECK_UPDATES, &windows::core::HSTRING::from(label));
                 icons.set(sub, ID_CHECK_UPDATES as u32, false, ui::glyph::DOWNLOAD);
-                let _ = AppendMenuW(sub, MF_STRING, ID_VERSIONS, &windows::core::HSTRING::from(tr("Install another version...")));
-                icons.set(sub, ID_VERSIONS as u32, false, ui::glyph::HISTORY);
-                let _ = AppendMenuW(sub, MF_STRING, ID_REQUEST, &windows::core::HSTRING::from(tr("Request support for a device...")));
-                icons.set(sub, ID_REQUEST as u32, false, ui::glyph::MAIL);
-                let _ = AppendMenuW(sub, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
-                let _ = AppendMenuW(sub, MF_STRING, ID_HELP_GITHUB, &windows::core::HSTRING::from(tr("Go to the GitHub page")));
-                icons.set(sub, ID_HELP_GITHUB as u32, false, ui::glyph::INFO);
-                let _ = AppendMenuW(sub, MF_STRING, ID_HELP_DISCORD, &windows::core::HSTRING::from(tr("Join the Discord server")));
-                icons.set(sub, ID_HELP_DISCORD as u32, false, ui::glyph::CHAT);
-                let _ = AppendMenuW(sub, MF_STRING, ID_HELP_FREE, &windows::core::HSTRING::from(format!("{}  ♥", tr("BatteryHub is free and will stay free"))));
-                icons.set(sub, ID_HELP_FREE as u32, false, ui::glyph::HEART);
                 let _ = AppendMenuW(sub, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
                 let _ = AppendMenuW(sub, MF_STRING | MF_GRAYED, 0, &windows::core::HSTRING::from(tr("Recent updates")));
                 let releases = recent_releases();
@@ -9331,6 +9321,32 @@ unsafe fn show_menu(from: Option<HWND>) {
                         }
                     }
                 }
+                id if id >= settings::CARDS_MENU_BASE => {
+                    if let Some(act) = settings::decode_cards_menu_id(id) {
+                        match act {
+                            settings::CardsAction::Hover(m) => {
+                                settings::set_hover_mode(SETTINGS_KEY, m);
+                                with_app(|a| a.hide_tip());
+                            }
+                            settings::CardsAction::ToggleOnClick => {
+                                settings::set_card_on_click(SETTINGS_KEY, !settings::card_on_click(SETTINGS_KEY));
+                                with_app(|a| a.hide_tip());
+                            }
+                            settings::CardsAction::Dismiss(m) => {
+                                settings::set_card_dismiss(SETTINGS_KEY, m);
+                                with_app(|a| a.hide_tip());
+                            }
+                            settings::CardsAction::ToggleChart => {
+                                settings::set_card_chart(SETTINGS_KEY, !settings::card_chart(SETTINGS_KEY));
+                                with_app(|a| a.card_cache.clear());
+                            }
+                            settings::CardsAction::ToggleTime => {
+                                settings::set_card_time(SETTINGS_KEY, !settings::card_time(SETTINGS_KEY));
+                                with_app(|a| a.card_cache.clear());
+                            }
+                        }
+                    }
+                }
                 id => {
                     if let Some((dev, action)) = settings::decode_menu_id(id)
                         && let Some(d) = devices.get(dev)
@@ -9514,29 +9530,6 @@ fn device_action(d: &DeviceStatus, action: settings::DeviceAction, devices: &[De
                     a.manual_refresh(true);
                 }
             });
-        }
-        DeviceAction::Hover(m) => {
-            settings::set_hover_mode(SETTINGS_KEY, &d.key, m);
-            with_app(|a| a.hide_tip());
-        }
-        DeviceAction::ToggleCardOnClick => {
-            let on = !settings::card_on_click(SETTINGS_KEY, &d.key);
-            settings::set_card_on_click(SETTINGS_KEY, &d.key, on);
-            dbg_log(&format!("menu: {} card_on_click={on}", d.key));
-            with_app(|a| a.hide_tip());
-        }
-        DeviceAction::CardDismiss(mode) => {
-            settings::set_card_dismiss(SETTINGS_KEY, &d.key, mode);
-            dbg_log(&format!("menu: {} card_dismiss={mode:?}", d.key));
-            with_app(|a| a.hide_tip());
-        }
-        DeviceAction::ToggleCardChart => {
-            settings::set_card_chart(SETTINGS_KEY, &d.key, !settings::card_chart(SETTINGS_KEY, &d.key));
-            with_app(|a| a.card_cache.clear());
-        }
-        DeviceAction::ToggleCardTime => {
-            settings::set_card_time(SETTINGS_KEY, &d.key, !settings::card_time(SETTINGS_KEY, &d.key));
-            with_app(|a| a.card_cache.clear());
         }
         DeviceAction::ToggleBatteryOnly => {
             let on = !settings::battery_only(SETTINGS_KEY, &d.key);
