@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn release_list_is_split_into_objects() {
         let json = format!(
-            r#"[{SAMPLE}, {{"tag_name": "v1.4", "body": "notes with {{ braces }} and \"quotes\"", "browser_download_url": "https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v1.4/BatteryHub-Taskbar-Setup-v1.4.exe"}}]"#
+            r#"[{SAMPLE}, {{"tag_name": "v1.4", "body": "notes with {{ braces }} and \"quotes\"", "browser_download_url": "https://github.com/qj23865204/BatteryHub-Zero/releases/download/v1.4/BatteryHub-Taskbar-Setup-v1.4.exe"}}]"#
         );
         let objs = split_objects(&json);
         assert_eq!(objs.len(), 2);

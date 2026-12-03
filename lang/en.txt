@@ -263,6 +263,7 @@ RAM = RAM
 Loading... = Loading...
 Join the Discord server = Join the Discord server
 Card on click = Card on click
+Cards for all devices = Cards for all devices
 When the mouse leaves the card = When the mouse leaves the card
 When I click elsewhere (like Control Center) = When I click elsewhere (like Control Center)
 Close the card = Close the card
