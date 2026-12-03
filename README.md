@@ -1,54 +1,50 @@
 # BatteryHub-Zero
 
-Personal fork of [ferloom/Wireless-Device-Battery-Monitor](https://github.com/ferloom/Wireless-Device-Battery-Monitor)
-(BatteryHub for Windows — wireless device battery levels on the taskbar, in Rust),
-based on upstream `main` at commit `f1aa1d2`.
+[ferloom/Wireless-Device-Battery-Monitor](https://github.com/ferloom/Wireless-Device-Battery-Monitor)
+(BatteryHub for Windows —— 在任务栏显示无线设备电量的 Rust 重写版)的个人 fork,
+基于上游 `main` 分支的提交 `f1aa1d2`。
 
 个人 fork:在上游 BatteryHub 的基础上,只为自己的设备补充电量支持。上游的完整文档
 (200+ 支持设备列表、设置说明等)在 [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md)。
 
-## What this fork changes / 本 fork 的改动
+## 本 fork 的改动
 
-### Added: Misiom (觅声) USB audio dongle battery driver
+### 新增:觅声(Misiom)USB 音频接收器电量驱动
 
-- `src/drivers/misiom.rs` — battery support for Misiom USB audio receivers, e.g. the
-  **Aries Pro (白羊座 Pro) four-mode headset's 2.4 GHz dongle `39A5:3D21`** and other
-  Misiom receivers on VID `39A5`.
-- Registered in the poll chains (`src/device.rs`, `src/drivers/mod.rs`).
-- README rows: supported / unsupported devices.
+- `src/drivers/misiom.rs` —— 支持觅声 USB 音频接收器的电量读取,例如
+  **白羊座 Pro 四模耳机的 2.4 GHz 接收器 `39A5:3D21`**,以及 VID `39A5` 下的其他觅声接收器。
+- 已注册进轮询链(`src/device.rs`、`src/drivers/mod.rs`)。
+- README 补充了支持/不支持设备表行。
 
-**Protocol** (recovered from the vendor's O HUB client 1.1.1 — `usbDevice.js`
-`getBattery`/`parseBattery` and `windowsUsbControl.js`, constants evaluated from the
-obfuscated expressions; no vendor code copied):
+**协议来源**(从厂商 O HUB 客户端 1.1.1 逆向得到 —— `usbDevice.js` 的
+`getBattery`/`parseBattery` 与 `windowsUsbControl.js`,混淆常量经精确求值还原;
+未复制任何厂商代码):
 
-- The vendor kernel driver `shengmang-misiom.sys` (installed by the O HUB client, bound to
-  the dongle's USB audio interface MI_01) accepts one DeviceIoControl —
-  `CTL_CODE(0x22, 0x534)` (2233555), METHOD_NEITHER — carrying a class-style control
-  transfer: 128-byte request `23, 67, 23, bRequest = 0x87 @ [12], IN = 1 @ [24]`.
-- Reply: `[0] = 0x87`, `[1] = level %`; `[16] = 4` with `[1] = 0` means the headset is off.
-- The dongle is listed only once it answers, so nothing is guessed.
-- **Checked on hardware**: the level agrees with what the vendor client shows.
+- 厂商内核驱动 `shengmang-misiom.sys`(由 O HUB 客户端安装,绑定 dongle 的 USB 音频接口
+  MI_01)接受一个 DeviceIoControl —— `CTL_CODE(0x22, 0x534)`(2233555),METHOD_NEITHER ——
+  承载一次类控制传输:128 字节请求 `23, 67, 23, bRequest = 0x87 @ [12], 方向 IN = 1 @ [24]`。
+- 回包:`[0] = 0x87`,`[1] = 电量百分比`;`[16] = 4` 且 `[1] = 0` 表示耳机关机。
+- 接收器只在真正应答时才会显示,不做任何猜测。
+- **已实机验证**:读数与厂商客户端显示一致。
 
-Requires the vendor driver (i.e. the O HUB client or its driver package) to be installed;
-without it the interface does not answer. See also the unsupported row for the
-YUKUI W80 RX wireless microphone receiver (`1537:0801`), which exposes no battery channel.
+使用前提:已安装厂商驱动(O HUB 客户端或其驱动包);没有它接口不会应答。
+另见不支持设备表中的 YUKUI W80 RX 无线麦克风接收器(`1537:0801`),它没有任何电量通道。
 
-### Everything else
+### 其余部分
 
-Untouched upstream code. Full device support list and documentation:
-[docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
+全部为未改动的上游代码。完整设备支持列表与文档见
+[docs/UPSTREAM_README.md](docs/UPSTREAM_README.md)。
 
-## Build / 构建
+## 构建
 
-GitHub Actions builds the setup installer on every push (artifact `BatteryHub-Taskbar-Setup`).
-To build locally you need Rust (stable, MSVC) and Visual Studio Build Tools with the Windows SDK:
+每次 push 后由 GitHub Actions 自动编译安装包(产物名 `BatteryHub-Taskbar-Setup`)。
+本地构建需要 Rust(stable,MSVC 工具链)和带 Windows SDK 的 Visual Studio Build Tools:
 
 ```powershell
 .\build-release.ps1
 ```
 
-## License
+## 许可
 
-GPL-3.0-or-later, same as upstream. All credit for the original idea, look and device
-protocols goes to the original [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor)
-project and its contributors.
+GPL-3.0-or-later,与上游一致。原始创意、界面与设备协议的功劳属于
+[BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) 原项目及其贡献者。
