@@ -1227,7 +1227,7 @@ pub fn decode_merge_id(id: usize) -> Option<(usize, usize)> {
 pub const CARDS_MENU_BASE: usize = MENU_BASE + 64 * STRIDE;
 
 /// One choice in the "Cards for all devices" menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CardsAction {
     Hover(HoverMode),
     ToggleOnClick,
@@ -1271,11 +1271,11 @@ pub fn append_cards_menu(menu: HMENU, settings_key: &str, icons: &mut MenuIcons)
         let _ = AppendMenuW(sub, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
         let on_click = card_on_click(settings_key);
         let _ = AppendMenuW(sub, MF_STRING | check(on_click), CARDS_MENU_BASE + ITEM_CARD_ON_CLICK, &hs(&tr("Card on click")));
-        icons.set(sub, CARDS_MENU_BASE + ITEM_CARD_ON_CLICK, false, glyph::TOUCH);
+        icons.set(sub, (CARDS_MENU_BASE + ITEM_CARD_ON_CLICK) as u32, false, glyph::TOUCH);
         let _ = AppendMenuW(sub, MF_STRING | check(card_chart(settings_key)), CARDS_MENU_BASE + ITEM_CARD_CHART, &hs(&tr("Battery chart on the card")));
-        icons.set(sub, CARDS_MENU_BASE + ITEM_CARD_CHART, false, glyph::STATISTICS);
+        icons.set(sub, (CARDS_MENU_BASE + ITEM_CARD_CHART) as u32, false, glyph::STATISTICS);
         let _ = AppendMenuW(sub, MF_STRING | check(card_time(settings_key)), CARDS_MENU_BASE + ITEM_CARD_TIME, &hs(&tr("Time left on the card")));
-        icons.set(sub, CARDS_MENU_BASE + ITEM_CARD_TIME, false, glyph::CLOCK);
+        icons.set(sub, (CARDS_MENU_BASE + ITEM_CARD_TIME) as u32, false, glyph::CLOCK);
         // Two ways for a clicked card to go away. "On another click" is the default.
         if let Ok(close) = CreatePopupMenu() {
             let checked = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
