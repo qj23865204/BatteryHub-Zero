@@ -8911,13 +8911,15 @@ unsafe fn show_menu(from: Option<HWND>) {
                     let label = if *version == batteryhub::install::VERSION { format!("v{version}  ✓") } else { format!("v{version}") };
                     let _ = AppendMenuW(sub, MF_STRING, ID_HELP_RELEASE_FIRST + i, &windows::core::HSTRING::from(label));
                 }
+                // Exit lives here too: at the menu's top level a slip of the mouse would end the
+                // program, and restarting it is more work than opening this submenu.
+                let _ = AppendMenuW(sub, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
+                let _ = AppendMenuW(sub, MF_STRING, ID_EXIT, &windows::core::HSTRING::from(tr("Exit")));
+                icons.set(sub, ID_EXIT as u32, false, ui::glyph::EXIT);
                 let n = GetMenuItemCount(Some(menu));
                 let _ = AppendMenuW(menu, MF_STRING | MF_POPUP, sub.0 as usize, &windows::core::HSTRING::from(tr("Help")));
                 icons.set(menu, n as u32, true, ui::glyph::INFO);
             }
-            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
-            let _ = AppendMenuW(menu, MF_STRING, ID_EXIT, &windows::core::HSTRING::from(tr("Exit")));
-            icons.set(menu, ID_EXIT as u32, false, ui::glyph::EXIT);
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);
             // With an auto-hiding taskbar the menu belongs to the strip under the cursor (a child of
