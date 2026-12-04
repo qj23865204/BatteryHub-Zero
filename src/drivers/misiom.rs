@@ -34,16 +34,24 @@ const FRAME: usize = 128;
 const BATTERY_REQUEST: u32 = 0x87;
 
 /// One battery reading: (percent, headset connected). None = no answer.
+///
+/// With the headset powered down the dongle does not keep answering with the off pattern
+/// alone: right after the power-off it sends all-zero replies or a `88 01` link frame, and
+/// after a while it settles on the **cached** level (`87 80 ...` for 80 %) — which cannot be
+/// told apart from a real reading. So the disconnection signals below are what the poll
+/// acts on: they are reported as connected: false, and the app removes the entry at once
+/// (the user's setting keeps it if they chose to pin it).
 pub fn parse(r: &[u8]) -> Option<(i32, bool)> {
-    if r.len() < FRAME || r[0] != BATTERY_REQUEST as u8 {
+    if r.len() < FRAME {
         return None;
     }
-    // As the O HUB client reads it: [16] == 4 with [1] == 0 is "headset not connected";
-    // a bare 0 is "not ready yet", which is no reading.
-    if r[16] == 4 && r[1] == 0 {
-        return Some((0, false));
+    // All-zero and `88 xx` replies: the link is gone (seen on a live dongle right after the
+    // headset was powered down). The vendor client treats `[16] == 4` with `[1] == 0` the
+    // same way.
+    if r.iter().take(16).all(|&b| b == 0) || r[0] == 0x88 || (r[16] == 4 && r[1] == 0) {
+        return Some((-1, false));
     }
-    (1..=100).contains(&r[1]).then(|| (i32::from(r[1]), true))
+    (r[0] == BATTERY_REQUEST as u8 && (1..=100).contains(&r[1])).then(|| (i32::from(r[1]), true))
 }
 
 fn request() -> [u8; FRAME] {
@@ -147,11 +155,6 @@ pub fn poll(ctx: &mut PollContext) {
             continue;
         }
         let Some((percent, connected)) = read(&path) else { continue };
-        // Headset off: report nothing. The framework keeps the last reading for grace_sec
-        // and then removes the device, which is what a powered-off headset should look like.
-        if !connected {
-            continue;
-        }
         let s = DeviceStatus {
             key: key(&path),
             name: NAME.into(),
@@ -161,6 +164,9 @@ pub fn poll(ctx: &mut PollContext) {
             // While on, the dongle answers every poll; 120 s without one means it went dark.
             grace_sec: 120,
             percent,
+            // A powered-off headset is reported as connected: false, which the app removes
+            // from the strip at once unless the user pinned it ("Keep on the taskbar...").
+            connected,
             ..Default::default()
         };
         ctx.add(s, vid, pid);
@@ -179,13 +185,24 @@ mod tests {
         assert_eq!(parse(&r), Some((50, true)));
         r[1] = 100;
         assert_eq!(parse(&r), Some((100, true)));
+        // Powered-off signals: all zeros, the 88 link frame, the vendor's own off pattern.
+        r[0] = 0x00;
+        r[1] = 0;
+        r[16] = 0;
+        assert_eq!(parse(&r), Some((-1, false)));
+        r[0] = 0x88;
+        r[1] = 1;
+        assert_eq!(parse(&r), Some((-1, false)));
+        r[0] = 0x87;
         r[1] = 0;
         r[16] = 4;
-        assert_eq!(parse(&r), Some((0, false))); // headset off
+        assert_eq!(parse(&r), Some((-1, false)));
+        // A bare 0 without the off flag is "not ready yet": no reading.
         r[16] = 0;
-        assert_eq!(parse(&r), None); // 0 without the off flag: not ready yet
+        assert_eq!(parse(&r), None);
         r[1] = 101;
         assert_eq!(parse(&r), None);
+        // A stray level without the 0x87 prefix is not a reading either.
         r[0] = 0x00;
         r[1] = 50;
         assert_eq!(parse(&r), None);
