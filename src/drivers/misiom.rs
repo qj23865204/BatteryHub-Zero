@@ -147,16 +147,20 @@ pub fn poll(ctx: &mut PollContext) {
             continue;
         }
         let Some((percent, connected)) = read(&path) else { continue };
+        // Headset off: report nothing. The framework keeps the last reading for grace_sec
+        // and then removes the device, which is what a powered-off headset should look like.
+        if !connected {
+            continue;
+        }
         let s = DeviceStatus {
             key: key(&path),
             name: NAME.into(),
             kind: DeviceKind::Headset,
             via: "2.4 GHz dongle".into(),
             hw: Some((vid, pid)),
-            grace_sec: 600,
+            // While on, the dongle answers every poll; 120 s without one means it went dark.
+            grace_sec: 120,
             percent,
-            // The dongle is there, the headset is off: shown dimmed, without a level.
-            connected,
             ..Default::default()
         };
         ctx.add(s, vid, pid);
